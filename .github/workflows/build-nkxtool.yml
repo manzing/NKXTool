@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest # Exécute le job sur une machine virtuelle Windows (nécessaire pour la cible win-x64 et la DLL Windows)
+    runs-on: windows-latest # Exécute le job sur une machine virtuelle Windows (nécessaire pour la cible win-x64)
 
     steps:
     - name: Checkout code # Étape 1: Cloner le dépôt
@@ -30,22 +30,32 @@ jobs:
     - name: Restore dependencies # Étape 3: Restaurer les packages NuGet
       run: dotnet restore NKXTool.csproj
 
-    - name: Build and Publish NkxTool # Étape 4: Compiler et publier le projet
-      run: dotnet publish NKXTool.csproj -c Release -p:PlatformTarget=x64 -o publish-output -r win-x64 /p:PublishSingleFile=true --no-restore
-      # -c Release: Compile en mode Release
-      # -o publish-output: Publie les fichiers dans un dossier nommé 'publish-output'
-      # -r win-x64: Cible la plateforme Windows 64 bits
-      # /p:PublishSingleFile=true: Crée un seul fichier exécutable
-      # --no-restore: Ignore la restauration des dépendances car déjà faite à l'étape 3
+    - name: Publish folder build # Étape 4a: Build classique (exe + DLLs)
+      run: dotnet publish NKXTool.csproj -c Release -p:PlatformTarget=x64 -p:PublishSingleFile=false -o publish-folder -r win-x64 --no-restore
 
-    - name: Create release archive # Étape 5: Créer l'archive de distribution
+    - name: Publish single-file build # Étape 4b: Build mono-fichier
+      run: dotnet publish NKXTool.csproj -c Release -p:PlatformTarget=x64 -p:PublishSingleFile=true -o publish-single -r win-x64 --no-restore
+
+    - name: Create release archives # Étape 5: Créer les archives de distribution
       run: |
-        $version = (Get-Item publish-output\NKXTool.exe).VersionInfo.ProductVersion.Split('+')[0]
-        Compress-Archive -Path publish-output\NKXTool.exe, README.md -DestinationPath "publish-output\NKXTool-win-x64-v$version.zip"
+        $version = (Get-Item publish-folder\NKXTool.exe).VersionInfo.ProductVersion.Split('+')[0]
+        $folderFiles = @(
+          'publish-folder\NKXTool.exe',
+          'publish-folder\NKXTool.dll',
+          'publish-folder\NKXTool.Core.dll',
+          'publish-folder\NKXTool.deps.json',
+          'publish-folder\NKXTool.runtimeconfig.json',
+          'README.md',
+          'CHANGELOG.md'
+        )
+        Compress-Archive -Path 'publish-single\NKXTool.exe','README.md','CHANGELOG.md' -DestinationPath "publish-single\NKXTool-win-x64-v$version.zip"
+        Compress-Archive -Path $folderFiles -DestinationPath "publish-folder\NKXTool-win-x64-v$version-full.zip"
 
-    - name: Upload NkxTool as Artifact # Étape 6: Télécharger les fichiers compilés comme artefact
+    - name: Upload NkxTool as Artifact # Étape 6: Télécharger les archives comme artefact
       uses: actions/upload-artifact@v4
       with:
         name: NkxTool-win-x64 # Nom de l'artefact téléchargeable
-        path: publish-output/ # Chemin du dossier contenant les fichiers publiés
+        path: |
+          publish-folder\*.zip
+          publish-single\*.zip
         retention-days: 30 # Durée de rétention de l'artefact

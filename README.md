@@ -2,7 +2,7 @@
 
 **Version 2.1.0** - fully native engine.
 
-NKXTool is a standalone command-line tool for Windows that works with the archive files shipped with Native Instruments Kontakt libraries: it lists what a library contains, extracts the content to ordinary files, and rebuilds archives from a folder or a file list. It ships as a single executable - no installer, no plugin, no external dependency.
+NKXTool is a command-line tool for Windows that works with the archive files shipped with Native Instruments Kontakt libraries: it lists what a library contains, extracts the content to ordinary files, and rebuilds archives from a folder or a file list. It ships either as a single executable with all managed assemblies embedded, or as a small set of files - no installer, no plugin - and runs on the .NET 10 runtime.
 
 ---
 
@@ -27,14 +27,16 @@ Archives that are split across several volumes (`_00.nkx`, `_01.nkx`, ...) are r
 - **Pack** - build a new archive from a folder, or from a text file listing the files to include; volumes are split automatically at the Kontakt size limit.
 - **Key database** - keep `nklibs.db` up to date so that protected libraries are opened without any manual step. Keys are collected from the libraries installed on the machine and can also be refreshed from Native Instruments.
 - **Inspect patches** - report the Kontakt version a `.nki` instrument was saved with, and scan a patch for its readable text.
-- **Reusable core** - the same engine is exposed as `NKXTool.Core` for use from other .NET programs.
+- **Reusable core** - the same engine is exposed as `NKXTool.Core` (shipped in the full package) for use from other .NET programs.
 
 ---
 
 ## Requirements
 
 - Windows 64-bit.
-- `NKXTool.exe`, nothing else.
+- The [.NET 10 runtime](https://dotnet.microsoft.com/download) (x64).
+- **Single-file package**: `NKXTool.exe` alone; `NKXTool.dll` and `NKXTool.Core.dll` are embedded.
+- **Full package**: keep `NKXTool.exe`, `NKXTool.dll`, `NKXTool.Core.dll`, `NKXTool.deps.json` and `NKXTool.runtimeconfig.json` together.
 - `nklibs.db` (optional but recommended): the key database used for protected libraries. Create or update it with `NKXTool update`.
 
 ---
@@ -115,7 +117,11 @@ NKXTool nki-version "C:\Library\Instrument.nki"
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```cmd
+REM Single-file executable (all managed assemblies embedded)
 dotnet publish NKXTool.csproj -c Release -r win-x64 -p:PublishSingleFile=true
+
+REM Full framework-dependent package (NKXTool.Core.dll exposed)
+dotnet publish NKXTool.csproj -c Release -r win-x64 -p:PublishSingleFile=false
 ```
 
-The executable is written to `bin\Release\net10.0\win-x64\publish\`.
+The output is written to `bin\Release\net10.0\win-x64\publish\`. The single-file build only needs `NKXTool.exe`; the full build must be distributed with `NKXTool.dll`, `NKXTool.Core.dll`, `NKXTool.deps.json` and `NKXTool.runtimeconfig.json`. Both require the .NET 10 runtime.

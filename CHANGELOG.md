@@ -20,6 +20,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Build artifacts (`bin/`, `obj/`) are no longer tracked by git.
+- Two packages are published: a single-file executable with all managed assemblies embedded, and a full framework-dependent package that exposes `NKXTool.Core.dll` for embedding in other .NET programs.
 - CI builds on `main`, on `v*` tags and on pull requests targeting `main`.
 
 ## [2.0.0] - 2026-11-06
