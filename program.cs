@@ -11,6 +11,7 @@ using NKXTool.Core;
 using NKXTool.Core.Common;
 using NKXTool.Core.Cryptography;
 using NKXTool.Core.Containers.Nkx;
+using NKXTool.Core.Containers.Nicnt;
 
 public class Program
 {
@@ -340,6 +341,9 @@ public class Program
     {
         try
         {
+            if (Path.GetExtension(outputNkxFilePath).Equals(".nicnt", StringComparison.OrdinalIgnoreCase))
+                return PackNicnt(sourceOrList, outputNkxFilePath);
+
             string? rootDirName = null;
             if (!string.IsNullOrWhiteSpace(rootPath))
             {
@@ -380,6 +384,97 @@ public class Program
             Console.WriteLine($"Error packing archive: {ex.Message}");
             return 1;
         }
+    }
+
+    // --- NICNT PACK ---
+    private static int PackNicnt(string sourceOrList, string outputNicntPath)
+    {
+        try
+        {
+            if (sourceOrList.StartsWith("@"))
+            {
+                Console.WriteLine("Error packing archive: packing a .nicnt from a file list is not supported; " +
+                                  "point pack at the extraction root or at the Resources folder.");
+                return 1;
+            }
+
+            string sourceDirectory = Path.GetFullPath(sourceOrList);
+            if (!Directory.Exists(sourceDirectory))
+                throw new DirectoryNotFoundException($"Source directory not found: {sourceDirectory}");
+
+            string extractionRoot;
+            string resourcesDirectory;
+            string sourceName = Path.GetFileName(sourceDirectory.TrimEnd('\\', '/'));
+
+            if (sourceName.Equals("Resources", StringComparison.OrdinalIgnoreCase))
+            {
+                resourcesDirectory = sourceDirectory;
+                extractionRoot = Path.GetDirectoryName(sourceDirectory.TrimEnd('\\', '/')) ?? sourceDirectory;
+            }
+            else
+            {
+                string? resourcesSubdirectory = Directory
+                    .GetDirectories(sourceDirectory)
+                    .FirstOrDefault(d => Path.GetFileName(d).Equals("Resources", StringComparison.OrdinalIgnoreCase));
+                if (resourcesSubdirectory == null)
+                {
+                    throw new DirectoryNotFoundException(
+                        "A .nicnt container is built from a Resources folder. Point pack at the extraction root " +
+                        "(which holds Resources) or directly at the Resources folder.");
+                }
+
+                resourcesDirectory = resourcesSubdirectory;
+                extractionRoot = sourceDirectory;
+            }
+
+            string version = ReadNicntVersion(extractionRoot) ?? "1.0.0";
+            string productHints = ReadNicntProductHints(extractionRoot)
+                ?? BuildDefaultProductHints(Path.GetFileNameWithoutExtension(outputNicntPath));
+
+            NicntArchiveWriter.PackAsync(outputNicntPath, productHints, version, resourcesDirectory)
+                .GetAwaiter().GetResult();
+
+            Console.WriteLine($"Success. Created NICNT container: {Path.GetFullPath(outputNicntPath)}");
+            return E_SUCCESS;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error packing archive: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static string? ReadNicntVersion(string extractionRoot)
+    {
+        string versionFile = Path.Combine(extractionRoot, "ContentVersion.txt");
+        if (!File.Exists(versionFile))
+            return null;
+
+        string version = File.ReadAllText(versionFile).Trim();
+        return string.IsNullOrWhiteSpace(version) ? null : version;
+    }
+
+    private static string? ReadNicntProductHints(string extractionRoot)
+    {
+        string explicitFile = Path.Combine(extractionRoot, "ProductHints.xml");
+        if (File.Exists(explicitFile))
+            return File.ReadAllText(explicitFile);
+
+        foreach (string xmlFile in Directory.GetFiles(extractionRoot, "*.xml", SearchOption.TopDirectoryOnly))
+        {
+            string content = File.ReadAllText(xmlFile);
+            if (content.Contains("<ProductHints", StringComparison.OrdinalIgnoreCase))
+                return content;
+        }
+
+        return null;
+    }
+
+    private static string BuildDefaultProductHints(string productName)
+    {
+        string name = System.Security.SecurityElement.Escape(productName) ?? productName;
+        return $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+               $"<ProductHints><Product><Name>{name}</Name></Product></ProductHints>";
     }
 
     // --- DECOMPRESS / UNPACK ---

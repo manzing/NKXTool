@@ -1,6 +1,6 @@
 # NKXTool - Kontakt Archive Tool
 
-**Version 2.1.0** - fully native engine.
+**Version 2.1.1** - fully native engine.
 
 NKXTool is a command-line tool for Windows that works with the archive files shipped with Native Instruments Kontakt libraries: it lists what a library contains, extracts the content to ordinary files, and rebuilds archives from a folder or a file list. It ships either as a single executable with all managed assemblies embedded, or as a small set of files - no installer, no plugin - and runs on the .NET 10 runtime.
 
@@ -87,7 +87,17 @@ NKXTool pack "C:\New\Piano.nkx" "C:\Extracted\"
 NKXTool pack "C:\New\Piano.nkx" "@C:\temp\filelist.txt" "C:\Extracted\"
 ```
 
-Packing the `Samples` (or `Resources`) folder of an extraction keeps that name as the root of the container, so it produces the same entry names as packing the whole extraction root.
+Packing the `Samples` (or `Resources`) folder of an extraction keeps that name as the root of the container, so it produces the same entry names as packing the whole extraction root. Pointing at an extraction root also works: `.nkx` takes its `Samples` folder and `.nkr` takes its `Resources` folder, so the two containers can be rebuilt from the same extracted tree.
+
+Each container type stores its content under a fixed root:
+
+| Archive | Root | Source |
+|---|---|---|
+| `.nkx` | `Samples` | the `Samples` folder, or a folder packed as samples |
+| `.nkr` | `Resources` | the `Resources` folder, or a folder packed as resources |
+| `.nicnt` | `Resources` + metadata | the extraction root, or the `Resources` folder |
+
+A `.nkr` built from a folder named `Samples` is rejected instead of producing a container Kontakt cannot use. A `.nicnt` is rebuilt from the `ContentVersion.txt` and ProductHints XML found in the extraction root (a minimal XML is generated when none is present), with the `Resources` folder as payload.
 
 A file list contains one relative path per line, which makes it easy to build an archive from a selection produced by `list`.
 

@@ -14,6 +14,9 @@ public static class NkxArchiveWriter
 {
     public const long DefaultMaxVolumeBytes = 2_090_000_000L; // ~1.95 GB
 
+    private const string SamplesRootName = "Samples";
+    private const string ResourcesRootName = "Resources";
+
     /// <summary>
     /// Configuration options for packing files into an NKX archive.
     /// </summary>
@@ -59,7 +62,11 @@ public static class NkxArchiveWriter
         if (!string.IsNullOrEmpty(outDir))
             ExtendedPath.CreateDirectory(outDir);
 
-        // 1. Resolve source files and base path
+        // 1. Resolve the content root and the source files
+        string extension = Path.GetExtension(outputNkxFilePath);
+        bool isResourcesContainer = extension.Equals(".nkr", StringComparison.OrdinalIgnoreCase);
+        bool isSamplesContainer = extension.Equals(".nkx", StringComparison.OrdinalIgnoreCase);
+
         var filesToPack = new List<string>();
         string srcBasePath;
 
@@ -79,12 +86,20 @@ public static class NkxArchiveWriter
                 if (!string.IsNullOrWhiteSpace(trimmed))
                     filesToPack.Add(trimmed);
             }
+
+            if (isResourcesContainer && string.IsNullOrWhiteSpace(options.RootDirectoryName))
+                ValidateResourcesFileList(filesToPack);
         }
         else
         {
             srcBasePath = Path.GetFullPath(options.SourcePathOrFileList);
             if (!ExtendedPath.DirectoryExists(srcBasePath))
                 throw new DirectoryNotFoundException($"Source directory not found: {srcBasePath}");
+
+            if (isResourcesContainer && string.IsNullOrWhiteSpace(options.RootDirectoryName))
+                srcBasePath = ResolveResourcesSourceDirectory(srcBasePath);
+            else if (isSamplesContainer && string.IsNullOrWhiteSpace(options.RootDirectoryName))
+                srcBasePath = ResolveContentSourceDirectory(srcBasePath, SamplesRootName);
 
             foreach (var f in Directory.GetFiles(srcBasePath, "*", SearchOption.AllDirectories))
             {
@@ -94,6 +109,12 @@ public static class NkxArchiveWriter
 
         if (filesToPack.Count == 0)
             throw new InvalidOperationException("No files to pack.");
+
+        // A .nkr container always stores its content under "Resources". A .nkx container keeps
+        // the existing heuristic: explicit root, content-root folder name, common prefix, Samples.
+        string? forcedRootFolder = isResourcesContainer
+            ? (string.IsNullOrWhiteSpace(options.RootDirectoryName) ? ResourcesRootName : options.RootDirectoryName)
+            : null;
 
         // An extraction encodes the characters Windows cannot store ("*" as "%2A"), because no
         // Windows API can create such a file. Decoding every name here keeps exactly the names the
@@ -151,44 +172,47 @@ public static class NkxArchiveWriter
             var batchFiles = batches[b];
 
             // Determine rootFolder name (e.g. "Samples" or "Resources")
-            string rootFolder = "Samples";
-            if (!string.IsNullOrWhiteSpace(options.RootDirectoryName))
+            string rootFolder = forcedRootFolder ?? SamplesRootName;
+            if (forcedRootFolder == null)
             {
-                rootFolder = options.RootDirectoryName;
-            }
-            else if (IsContentRootName(Path.GetFileName(srcBasePath)))
-            {
-                // The packed folder is itself a content root ("Samples", "Resources"): its own name
-                // is the root of the container, whatever subfolders it holds.
-                rootFolder = Path.GetFileName(srcBasePath);
-            }
-            else
-            {
-                string? commonPrefix = null;
-                foreach (var f in batchFiles)
+                if (!string.IsNullOrWhiteSpace(options.RootDirectoryName))
                 {
-                    string archiveName = ArchivePathCodec.Decode(f);
-                    int slashIdx = archiveName.IndexOfAny(['\\', '/']);
-                    if (slashIdx > 0)
+                    rootFolder = options.RootDirectoryName;
+                }
+                else if (IsContentRootName(Path.GetFileName(srcBasePath)))
+                {
+                    // The packed folder is itself a content root ("Samples", "Resources"): its own name
+                    // is the root of the container, whatever subfolders it holds.
+                    rootFolder = Path.GetFileName(srcBasePath);
+                }
+                else
+                {
+                    string? commonPrefix = null;
+                    foreach (var f in batchFiles)
                     {
-                        string prefix = archiveName.Substring(0, slashIdx);
-                        if (commonPrefix == null)
-                            commonPrefix = prefix;
-                        else if (!string.Equals(commonPrefix, prefix, StringComparison.OrdinalIgnoreCase))
+                        string archiveName = ArchivePathCodec.Decode(f);
+                        int slashIdx = archiveName.IndexOfAny(['\\', '/']);
+                        if (slashIdx > 0)
+                        {
+                            string prefix = archiveName.Substring(0, slashIdx);
+                            if (commonPrefix == null)
+                                commonPrefix = prefix;
+                            else if (!string.Equals(commonPrefix, prefix, StringComparison.OrdinalIgnoreCase))
+                            {
+                                commonPrefix = null;
+                                break;
+                            }
+                        }
+                        else
                         {
                             commonPrefix = null;
                             break;
                         }
                     }
-                    else
+                    if (!string.IsNullOrEmpty(commonPrefix))
                     {
-                        commonPrefix = null;
-                        break;
+                        rootFolder = commonPrefix;
                     }
-                }
-                if (!string.IsNullOrEmpty(commonPrefix))
-                {
-                    rootFolder = commonPrefix;
                 }
             }
 
@@ -304,8 +328,74 @@ public static class NkxArchiveWriter
     /// </summary>
     private static bool IsContentRootName(string? directoryName) =>
         directoryName != null &&
-        (directoryName.Equals("Samples", StringComparison.OrdinalIgnoreCase) ||
-         directoryName.Equals("Resources", StringComparison.OrdinalIgnoreCase));
+        (directoryName.Equals(SamplesRootName, StringComparison.OrdinalIgnoreCase) ||
+         directoryName.Equals(ResourcesRootName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Selects the folder a .nkx container should be built from. When the source is an extraction
+    /// root (a folder holding "Samples" and "Resources" side by side), only "Samples" belongs in the
+    /// archive: packing the root itself would nest "Samples\Resources\..." inside the Samples root.
+    /// </summary>
+    private static string ResolveContentSourceDirectory(string sourceDirectory, string contentRootName)
+    {
+        string directoryName = Path.GetFileName(sourceDirectory.TrimEnd('\\', '/'));
+        if (directoryName.Equals(contentRootName, StringComparison.OrdinalIgnoreCase))
+            return sourceDirectory;
+
+        string? contentRootDirectory = Directory
+            .EnumerateDirectories(sourceDirectory)
+            .FirstOrDefault(d => Path.GetFileName(d).Equals(contentRootName, StringComparison.OrdinalIgnoreCase));
+
+        return contentRootDirectory ?? sourceDirectory;
+    }
+
+    /// <summary>
+    /// Selects the folder a .nkr container should be built from. A .nkr always stores its content
+    /// under "Resources", so an extraction root is narrowed to its Resources folder and a folder
+    /// named "Samples" is rejected instead of producing a container Kontakt cannot use.
+    /// </summary>
+    private static string ResolveResourcesSourceDirectory(string sourceDirectory)
+    {
+        string directoryName = Path.GetFileName(sourceDirectory.TrimEnd('\\', '/'));
+        if (directoryName.Equals(ResourcesRootName, StringComparison.OrdinalIgnoreCase))
+            return sourceDirectory;
+
+        string[] subdirectories = Directory.GetDirectories(sourceDirectory);
+        string? resourcesDirectory = subdirectories.FirstOrDefault(
+            d => Path.GetFileName(d).Equals(ResourcesRootName, StringComparison.OrdinalIgnoreCase));
+        if (resourcesDirectory != null)
+            return resourcesDirectory;
+
+        bool hasSamplesDirectory = subdirectories.Any(
+            d => Path.GetFileName(d).Equals(SamplesRootName, StringComparison.OrdinalIgnoreCase));
+        if (directoryName.Equals(SamplesRootName, StringComparison.OrdinalIgnoreCase) || hasSamplesDirectory)
+        {
+            throw new InvalidOperationException(
+                "A .nkr container stores its content under \"Resources\", but the source only holds " +
+                "\"Samples\" content. Point pack at the Resources folder or at the extraction root.");
+        }
+
+        // A folder with arbitrary content is wrapped under the expected "Resources" root.
+        return sourceDirectory;
+    }
+
+    /// <summary>
+    /// Rejects a file list that names "Samples" entries when the destination is a .nkr container.
+    /// A list of relative entries, or entries already under "Resources", is accepted.
+    /// </summary>
+    private static void ValidateResourcesFileList(IEnumerable<string> files)
+    {
+        foreach (string file in files)
+        {
+            string archiveName = ArchivePathCodec.Decode(file).Replace('/', '\\');
+            if (archiveName.StartsWith(SamplesRootName + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "A .nkr container stores its content under \"Resources\", but the file list contains " +
+                    "\"Samples\" entries. Point pack at the Resources folder or use a list of Resources files.");
+            }
+        }
+    }
 
     /// <summary>
     /// One file of the packed tree: the leaf name goes into the directory record, the payload

@@ -3,6 +3,19 @@
 All notable changes to NKXTool are documented in this file.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-11-21
+
+### Fixed
+
+- Packing a `.nkr` container no longer stores its content under `Samples`: `.nkr` always uses `Resources` as the container root, and pointing `pack` at an extraction root selects its `Resources` folder instead of nesting `Samples\Resources\...`.
+- Packing a `.nkx` container from an extraction root selects its `Samples` folder, so resource files are no longer nested inside the samples root.
+- `pack` now builds a real NICNT monolith for `.nicnt` destinations instead of writing an NKX container with a `.nicnt` name. The version and ProductHints XML are read from `ContentVersion.txt` and the extraction root; a minimal XML is generated when none is present.
+- A `.nkr` requested from a `Samples`-only folder, or from a file list containing `Samples` entries, now fails with a clear message instead of producing an invalid container.
+
+### Added
+
+- Tests covering the container root selected for `.nkr` and `.nkx`, file-list validation, and the NICNT monolith layout.
+
 ## [2.1.0] - 2026-11-21
 
 ### Added
