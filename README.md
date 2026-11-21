@@ -135,3 +135,5 @@ dotnet publish NKXTool.csproj -c Release -r win-x64 -p:PublishSingleFile=false
 ```
 
 The output is written to `bin\Release\net10.0\win-x64\publish\`. The single-file build only needs `NKXTool.exe`; the full build must be distributed with `NKXTool.dll`, `NKXTool.Core.dll`, `NKXTool.deps.json` and `NKXTool.runtimeconfig.json`. Both require the .NET 10 runtime.
+
+The archive tests use real Kontakt files that are not distributed with the repository. Set `NKXTOOL_TEST_FIXTURES` to a folder holding `Percussion.nkx`, `Kontakt_files\...` and the other fixtures to run them; tests whose fixture is absent are skipped.

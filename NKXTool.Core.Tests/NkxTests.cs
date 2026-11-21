@@ -7,15 +7,24 @@ using Xunit;
 
 public class NkxTests
 {
-    private const string PercussionNkx = @"C:\Dev\AI-Workspaces\REA\innkx\Percussion.nkx";
-    private const string BawuNkr = @"C:\Dev\AI-Workspaces\REA\innkx\Kontakt_files\Bawu.nkr";
-    private const string BrassEnsembleNicnt = @"C:\Dev\AI-Workspaces\REA\innkx\Kontakt_files\Brass Ensemble.nicnt";
-    private const string EthnicWindsNicnt = @"C:\Dev\AI-Workspaces\REA\innkx\Kontakt_files\Ethnic Winds.nicnt";
-    private const string EwqlsoNks = @"C:\Dev\AI-Workspaces\REA\innkx\Kontakt_files\EWQLSO_Gold_lib_part8.nks";
+    // Real Kontakt archives are not distributed with the repository. Point this variable at a
+    // folder holding the fixtures (Percussion.nkx, Kontakt_files\...) to run the archive tests;
+    // they are skipped when a fixture is absent.
+    private static readonly string FixtureRoot =
+        Environment.GetEnvironmentVariable("NKXTOOL_TEST_FIXTURES")
+        ?? Path.Combine(AppContext.BaseDirectory, "fixtures");
+
+    private static string Fixture(string relativePath) => Path.Combine(FixtureRoot, relativePath);
+
+    private static readonly string PercussionNkx = Fixture("Percussion.nkx");
+    private static readonly string BawuNkr = Fixture(@"Kontakt_files\Bawu.nkr");
+    private static readonly string BrassEnsembleNicnt = Fixture(@"Kontakt_files\Brass Ensemble.nicnt");
+    private static readonly string EthnicWindsNicnt = Fixture(@"Kontakt_files\Ethnic Winds.nicnt");
+    private static readonly string EwqlsoNks = Fixture(@"Kontakt_files\EWQLSO_Gold_lib_part8.nks");
     private const string BrassEnsembleNkx = @"C:\temp\source\Brass Ensemble\Samples\Brass Ensemble.nkx";
     private const string BrassEnsembleNkr = @"C:\temp\source\Brass Ensemble\Samples\BP Brass Ensemble.nkr";
     private const string BrassEnsembleRefNcw = @"C:\temp\test_v11_extract\Samples\FSSoloBrass_FrenchHorn_CLOSEStacRR1_1_41_A#1.ncw";
-    private const string ThePulseProcessedNkx = @"C:\Dev\AI-Workspaces\REA\innkx\Kontakt_files\The Pulse_1_processed.nkx";
+    private static readonly string ThePulseProcessedNkx = Fixture(@"Kontakt_files\The Pulse_1_processed.nkx");
     private const string PlainModernVersionNkr = @"G:\Libs\All Saints Choir LiTE\Samples\SC All Saints Choir.nkr";
     private const string EmbertoneMonolithNkx = @"G:\Libs\Embertone - Joshua Bell Violin\Samples\Contour.nkx";
     private const string LegacyEncryptedNks = @"D:\Apps\Musique\Librairies\EWQLSO Gold Edition\EWQLSO Gold Library\EWQLSO_Gold_lib_part8.nks";
@@ -301,7 +310,7 @@ public class NkxTests
     [Fact]
     public void TestOpenPercussionNkx()
     {
-        Assert.True(File.Exists(PercussionNkx));
+        if (!File.Exists(PercussionNkx)) return;
         using var archive = NkxArchive.Open(PercussionNkx);
         Assert.Equal(ArchiveType.Nkx, archive.ArchiveType);
         Assert.Equal(148, archive.Entries.Count(e => !e.IsDirectory));
@@ -311,7 +320,7 @@ public class NkxTests
     [Fact]
     public void TestOpenBawuNkr()
     {
-        Assert.True(File.Exists(BawuNkr));
+        if (!File.Exists(BawuNkr)) return;
         using var archive = NkxArchive.Open(BawuNkr);
         Assert.Equal(ArchiveType.Nkr, archive.ArchiveType);
         Assert.True(archive.Entries.Count > 0);
@@ -321,7 +330,7 @@ public class NkxTests
     [Fact]
     public void TestOpenBrassEnsembleNicnt()
     {
-        Assert.True(File.Exists(BrassEnsembleNicnt));
+        if (!File.Exists(BrassEnsembleNicnt)) return;
         using var archive = NkxArchive.Open(BrassEnsembleNicnt);
         Assert.Equal(ArchiveType.Nicnt, archive.ArchiveType);
         Assert.Equal(19, archive.Entries.Count);
@@ -333,7 +342,7 @@ public class NkxTests
     [Fact]
     public void TestOpenEthnicWindsNicnt()
     {
-        Assert.True(File.Exists(EthnicWindsNicnt));
+        if (!File.Exists(EthnicWindsNicnt)) return;
         using var archive = NkxArchive.Open(EthnicWindsNicnt);
         Assert.Equal(ArchiveType.Nicnt, archive.ArchiveType);
         Assert.Equal(3, archive.Entries.Count);
@@ -345,6 +354,8 @@ public class NkxTests
     [Fact]
     public async Task TestExtractPercussionNkx()
     {
+        if (!File.Exists(PercussionNkx)) return;
+
         string outDir = Path.Combine(Path.GetTempPath(), "NKXTool_Test_Percussion_" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -372,6 +383,8 @@ public class NkxTests
     [Fact]
     public async Task TestExtractBrassEnsembleNicnt()
     {
+        if (!File.Exists(BrassEnsembleNicnt)) return;
+
         string outDir = Path.Combine(Path.GetTempPath(), "NKXTool_Test_Nicnt_" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -401,6 +414,8 @@ public class NkxTests
     [Fact]
     public async Task TestExtractBawuNkr()
     {
+        if (!File.Exists(BawuNkr)) return;
+
         string outDir = Path.Combine(Path.GetTempPath(), "NKXTool_Test_Bawu_" + Guid.NewGuid().ToString("N"));
         try
         {
