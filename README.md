@@ -1,6 +1,6 @@
 # NKXTool - Kontakt Archive Tool
 
-**Version 2.1.1** - fully native engine.
+**Fully native engine since Version 2.0.0**
 
 NKXTool is a command-line tool for Windows that works with the archive files shipped with Native Instruments Kontakt libraries: it lists what a library contains, extracts the content to ordinary files, and rebuilds archives from a folder or a file list. It ships either as a single executable with all managed assemblies embedded, or as a small set of files - no installer, no plugin - and runs on the .NET 10 runtime.
 
